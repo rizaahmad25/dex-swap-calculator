@@ -1,105 +1,183 @@
-# DEX Swap Calculator
+# 🔄 DEX Swap Calculator
 
-A decentralized exchange swap calculator that simulates Uniswap V2's Automated Market Maker (AMM) using the constant product formula (x × y = k).
+A decentralized exchange swap calculator that simulates Uniswap V2's Automated Market Maker (AMM) using the constant product formula (x × y = k). Features **MetaMask wallet integration** and **real-time prices** from CoinGecko.
 
-![DEX Swap Calculator](https://via.placeholder.com/1200x675/1a1a2e/a78bfa?text=DEX+Swap+Calculator)
+<p align="center">
+  <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react" alt="React" />
+  <img src="https://img.shields.io/badge/Vite-5-646CFF?style=flat-square&logo=vite" alt="Vite" />
+  <img src="https://img.shields.io/badge/ethers.js-6-2B6CB0?style=flat-square&logo=ethereum" alt="ethers.js" />
+  <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT License" />
+</p>
 
-## Features
+## ✨ Features
 
-- 🔄 **Real-time Swap Calculation** — Instantly calculates output amounts using the constant product AMM formula
-- 📊 **Price Impact Analysis** — Visual indicators for swap price impact (Low/Medium/High/Very High)
-- 💰 **Fee Breakdown** — Choose between fee tiers (0.01%, 0.05%, 0.3%, 1%) and see exact fee amounts
-- 🔀 **Multi-hop Routing** — Route swaps through intermediate tokens for potentially better rates
-- 🎯 **Slippage Tolerance** — Configure acceptable slippage (0.1%, 0.5%, 1.0%)
-- 📈 **Pool Analytics** — View pool reserves, k-value, and mini price charts
-- 🌙 **Dark Theme** — Beautiful dark UI with purple/blue gradient aesthetic
+### Core AMM Engine
+- 🔄 **Real-time Swap Calculation** — Constant product formula: `amountOut = (reserveOut × dx) / (reserveIn + dx)`
+- 📊 **Price Impact Analysis** — Color-coded indicators: Low / Medium / High / Very High
+- 💰 **Fee Tier Selection** — 0.01%, 0.05%, 0.3%, 1% (like Uniswap V3)
+- 🔀 **Multi-hop Routing** — Route through intermediate tokens for optimal rates
+- 🎯 **Slippage Tolerance** — Configurable 0.1%, 0.5%, 1.0%
 
-## Supported Tokens
+### Wallet Integration
+- 🦊 **MetaMask Connection** — One-click connect via EIP-1193 (ethers.js v6)
+- 🔗 **Multi-chain Detection** — Auto-detects Ethereum, Polygon, Arbitrum, Optimism, Base, BSC
+- 💳 **Balance Display** — Shows ETH balance on the connected account
+- 🔄 **Auto-reconnect** — Remembers session if wallet was previously connected
 
-| Token | Symbol | Type |
-|-------|--------|------|
-| Ethereum | ETH | L1 |
-| USD Coin | USDC | Stablecoin |
-| Wrapped Bitcoin | WBTC | BTC Wrapper |
-| Dai | DAI | Stablecoin |
-| Uniswap | UNI | Governance |
-| Chainlink | LINK | Oracle |
-| Aave | AAVE | DeFi |
-| Polygon | MATIC | L2 |
+### Live Data
+- 📡 **CoinGecko Prices** — Free API (no key required), refreshed every 60 seconds
+- 🟢 **Live Status Indicator** — Shows connection status and last update time
+- 🔁 **Pool Reserve Recalculation** — Reserves adjust dynamically to maintain TVL when prices change
+- 📉 **Fallback Mode** — Gracefully uses hardcoded prices when CoinGecko is unavailable
 
-## AMM Formula
+### UI / UX
+- 🌙 **Dark Theme** — Purple/blue gradient with glassmorphism cards
+- ✨ **Animated Background** — Floating gradient orbs
+- 🎨 **Responsive** — Mobile-friendly layout
+- 📈 **Mini Sparkline Charts** — SVG price visualization
+- 🎭 **Smooth Animations** — Card transitions, hover effects, spinners
 
-The calculator uses Uniswap V2's constant product formula:
+## 🏗️ Architecture
 
 ```
-x * y = k
-
-Where:
-- x = reserve of token A
-- y = reserve of token B
-- k = constant (doesn't change during swaps)
-
-Swap formula:
-amountOut = (reserveOut * amountInWithFee) / (reserveIn + amountInWithFee)
-
-Where:
-- amountInWithFee = amountIn * (1 - feeTier)
+src/
+├── main.jsx                    # Entry point
+├── App.jsx                     # Main UI (~600 lines, zero-dependency styling)
+├── index.css                   # Global styles, animations, background effects
+├── amm.js                      # AMM calculation engine
+│   ├── calculateSwap()         # Single-hop constant product swap
+│   ├── calculateMultiHopSwap() # Multi-hop routing
+│   ├── updatePrices()          # Live price injection from CoinGecko
+│   ├── formatNumber()          # Smart number formatting
+│   └── getPriceImpactLevel()   # Impact severity classification
+├── hooks/
+│   ├── useWallet.js            # MetaMask connection (ethers v6 BrowserProvider)
+│   └── usePrices.js            # CoinGecko polling (60s interval)
+└── components/
+    └── WalletButton.jsx        # Wallet widget (connect / address / network)
 ```
 
-## Price Impact
+## 🧮 AMM Formula
 
-Price impact measures how much a swap moves the market price:
+The calculator uses Uniswap V2's **constant product** formula:
 
-- **Low** (< 0.1%) — Minimal impact, ideal for large pools
-- **Medium** (0.1% - 1%) — Noticeable but acceptable
-- **High** (1% - 5%) — Significant price movement
-- **Very High** (> 5%) — Consider breaking into smaller swaps
+```
+x × y = k
 
-## Tech Stack
+Where:
+  x = reserve of token A
+  y = reserve of token B
+  k = constant (unchanged during swaps)
 
-- **React 18** — UI framework
-- **Vite** — Build tool & dev server
-- **CSS-in-JS** — Inline styles for zero-dependency styling
-- **Custom AMM Engine** — Pure JavaScript implementation of Uniswap V2 math
+Swap output:
+  amountOut = (reserveOut × amountInWithFee) / (reserveIn + amountInWithFee)
 
-## Getting Started
+Where:
+  amountInWithFee = amountIn × (1 - feeTier)
+```
+
+### Price Impact
+
+| Impact | Range | Meaning |
+|--------|-------|---------|
+| 🟢 Low | < 0.1% | Minimal, ideal for large pools |
+| 🟡 Medium | 0.1% – 1% | Noticeable but acceptable |
+| 🟠 High | 1% – 5% | Significant price movement |
+| 🔴 Very High | > 5% | Consider splitting into smaller swaps |
+
+## 🪙 Supported Tokens
+
+| Token | Symbol | CoinGecko ID | Icon |
+|-------|--------|-------------|------|
+| Ethereum | ETH | `ethereum` | ⟠ |
+| USD Coin | USDC | `usd-coin` | 💵 |
+| Wrapped Bitcoin | WBTC | `wrapped-bitcoin` | ₿ |
+| Dai | DAI | `dai` | ◈ |
+| Uniswap | UNI | `uniswap` | 🦄 |
+| Chainlink | LINK | `chainlink` | ⬡ |
+| Aave | AAVE | `aave` | 👻 |
+| Polygon | MATIC | `matic-network` | 🟣 |
+
+## 🚀 Getting Started
+
+### Prerequisites
+- **Node.js** ≥ 18
+- **npm** ≥ 9 (or yarn / pnpm)
+- **MetaMask** browser extension (optional, for wallet features)
+
+### Installation
 
 ```bash
+# Clone the repository
+git clone https://github.com/your-username/dex-swap-calculator.git
+cd dex-swap-calculator
+
 # Install dependencies
 npm install
 
 # Start development server
 npm run dev
-
-# Build for production
-npm run build
-
-# Preview production build
-npm run preview
 ```
 
-## How It Works
+The app runs at **http://localhost:3000**.
 
-1. **Select tokens** — Choose input and output tokens from the dropdown
-2. **Enter amount** — Type the amount you want to swap
-3. **Configure settings** — Adjust fee tier and slippage tolerance
-4. **View results** — See output amount, price impact, fees, and pool analytics
-5. **Optional: Multi-hop** — Enable routing through an intermediate token
+### Build for Production
 
-## Project Structure
-
-```
-src/
-├── main.jsx          # Entry point
-├── App.jsx           # Main UI component
-├── amm.js            # AMM calculation engine
-└── index.css         # Global styles
+```bash
+npm run build       # Output in dist/
+npm run preview     # Preview the production build locally
 ```
 
-## License
+## 🔧 Tech Stack
 
-MIT License
+| Layer | Technology | Purpose |
+|-------|-----------|---------|
+| **UI** | React 18 | Component framework |
+| **Build** | Vite 5 | Dev server + bundler |
+| **Styling** | CSS-in-JS | Zero-dependency inline styles |
+| **Wallet** | ethers.js v6 | MetaMask / EIP-1193 integration |
+| **Prices** | CoinGecko API | Free real-time token prices |
+| **AMM Math** | Custom JS | Uniswap V2 constant product engine |
+
+## 📡 API Integration
+
+### CoinGecko (Free, No API Key)
+
+```
+GET https://api.coingecko.com/api/v3/simple/price
+  ?ids=ethereum,usd-coin,wrapped-bitcoin,dai,uniswap,chainlink,aave,matic-network
+  &vs_currencies=usd
+```
+
+- Polled every **60 seconds**
+- Rate limited to ~10-30 requests/minute on the free tier
+- Falls back to hardcoded prices on failure
+
+### MetaMask (EIP-1193)
+
+The wallet hook uses `BrowserProvider` from ethers.js v6:
+- `eth_requestAccounts` — Request connection
+- `eth_accounts` — Check existing session
+- `accountsChanged` / `chainChanged` — Live event listeners
+
+## 💡 How It Works
+
+1. **Connect Wallet** (optional) — Click "Connect Wallet" to link MetaMask
+2. **Select Tokens** — Choose input and output from the dropdown
+3. **Enter Amount** — Type the amount to swap
+4. **Configure** — Adjust fee tier and slippage tolerance
+5. **Review** — Check output amount, price impact, fees, and pool stats
+6. **Multi-hop** (optional) — Enable routing through an intermediate token
+
+When live prices are active, pool reserves adjust automatically to maintain the same total value locked (TVL), so the AMM math stays consistent with real market conditions.
+
+## 📄 License
+
+MIT License — see [LICENSE](LICENSE) for details.
 
 ---
 
-Built as a portfolio project demonstrating DeFi concepts and AMM mathematics.
+<p align="center">
+  Built as a portfolio project demonstrating DeFi concepts, AMM mathematics, and Web3 wallet integration.<br/>
+  <strong>For educational purposes only — not financial advice.</strong>
+</p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   calculateSwap,
   calculateMultiHopSwap,
@@ -6,36 +6,79 @@ import {
   getPriceImpactLevel,
   getTokens,
   getFeeTiers,
+  updatePrices,
+  livePricesLoaded,
 } from './amm';
+import useWallet from './hooks/useWallet';
+import usePrices from './hooks/usePrices';
+import WalletButton from './components/WalletButton';
 
-// ─── Styles ───
-const styles = {
+// ─── Styles ─────────────────────────────────────────────────────────
+const S = {
   app: {
     fontFamily: "'Inter', sans-serif",
     maxWidth: 460,
     margin: '0 auto',
     padding: '0 0 40px',
   },
+
+  // ── Header ───────────────────────────────────────────────────────
   header: {
-    textAlign: 'center',
-    marginBottom: 32,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 24,
+    gap: 8,
+  },
+  brand: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
   },
   logo: {
-    fontSize: 32,
-    marginBottom: 4,
+    fontSize: 28,
   },
   title: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: 700,
     background: 'linear-gradient(90deg, #a78bfa, #60a5fa)',
     WebkitBackgroundClip: 'text',
     WebkitTextFillColor: 'transparent',
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 12,
     color: '#6b7280',
-    marginTop: 4,
+    marginTop: 2,
   },
+
+  // ── Price banner ─────────────────────────────────────────────────
+  priceBanner: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginBottom: 16,
+    padding: '8px 14px',
+    borderRadius: 10,
+    background: 'rgba(34,197,94,0.08)',
+    border: '1px solid rgba(34,197,94,0.15)',
+    fontSize: 12,
+    color: '#4ade80',
+  },
+  priceBannerOffline: {
+    background: 'rgba(234,179,8,0.08)',
+    border: '1px solid rgba(234,179,8,0.15)',
+    color: '#facc15',
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: '50%',
+    background: '#4ade80',
+    animation: 'pulse 2s ease-in-out infinite',
+  },
+
+  // ── Cards ────────────────────────────────────────────────────────
   card: {
     background: 'rgba(30,30,45,0.85)',
     borderRadius: 20,
@@ -44,12 +87,18 @@ const styles = {
     backdropFilter: 'blur(12px)',
     marginBottom: 16,
   },
+
+  // ── Input groups ─────────────────────────────────────────────────
   inputGroup: {
     background: 'rgba(0,0,0,0.3)',
     borderRadius: 14,
     padding: '16px 18px',
     marginBottom: 8,
     border: '1px solid rgba(255,255,255,0.04)',
+    transition: 'border-color 0.2s',
+  },
+  inputGroupFocus: {
+    borderColor: 'rgba(167,139,250,0.3)',
   },
   inputLabel: {
     fontSize: 12,
@@ -75,6 +124,13 @@ const styles = {
     fontFamily: "'Inter', sans-serif",
     minWidth: 0,
   },
+  usdValue: {
+    fontSize: 12,
+    color: '#6b7280',
+    marginTop: 4,
+  },
+
+  // ── Token select ─────────────────────────────────────────────────
   tokenSelect: {
     display: 'flex',
     alignItems: 'center',
@@ -89,7 +145,15 @@ const styles = {
     fontSize: 15,
     transition: 'all 0.2s',
     whiteSpace: 'nowrap',
+    userSelect: 'none',
   },
+  tokenPrice: {
+    fontSize: 10,
+    color: '#9ca3af',
+    marginLeft: 4,
+  },
+
+  // ── Swap direction button ────────────────────────────────────────
   swapButton: {
     display: 'flex',
     alignItems: 'center',
@@ -107,11 +171,8 @@ const styles = {
     zIndex: 2,
     transition: 'transform 0.2s',
   },
-  usdValue: {
-    fontSize: 12,
-    color: '#6b7280',
-    marginTop: 4,
-  },
+
+  // ── Slippage ─────────────────────────────────────────────────────
   settingsRow: {
     display: 'flex',
     gap: 8,
@@ -128,12 +189,15 @@ const styles = {
     fontWeight: 500,
     cursor: 'pointer',
     transition: 'all 0.2s',
+    fontFamily: "'Inter', sans-serif",
   },
   slippageBtnActive: {
     border: '1px solid #a78bfa',
     background: 'rgba(167,139,250,0.15)',
     color: '#a78bfa',
   },
+
+  // ── Fee tiers ────────────────────────────────────────────────────
   feeTierSelect: {
     display: 'flex',
     gap: 6,
@@ -148,12 +212,15 @@ const styles = {
     fontSize: 11,
     cursor: 'pointer',
     transition: 'all 0.2s',
+    fontFamily: "'Inter', sans-serif",
   },
   feeTierBtnActive: {
     border: '1px solid #60a5fa',
     background: 'rgba(96,165,250,0.12)',
     color: '#60a5fa',
   },
+
+  // ── Details card ─────────────────────────────────────────────────
   detailsCard: {
     background: 'rgba(0,0,0,0.25)',
     borderRadius: 14,
@@ -196,6 +263,8 @@ const styles = {
     color: '#60a5fa',
     marginLeft: 6,
   },
+
+  // ── Swap action button ───────────────────────────────────────────
   swapBtn: {
     width: '100%',
     padding: '16px',
@@ -210,6 +279,12 @@ const styles = {
     transition: 'all 0.2s',
     fontFamily: "'Inter', sans-serif",
   },
+  swapBtnDisabled: {
+    opacity: 0.5,
+    cursor: 'not-allowed',
+  },
+
+  // ── Pool info grid ───────────────────────────────────────────────
   poolInfo: {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr',
@@ -234,6 +309,8 @@ const styles = {
     fontWeight: 600,
     color: '#e5e7eb',
   },
+
+  // ── Dropdown ─────────────────────────────────────────────────────
   dropdown: {
     position: 'absolute',
     top: '100%',
@@ -259,20 +336,60 @@ const styles = {
     transition: 'background 0.15s',
     fontSize: 14,
   },
-  miniChart: {
-    marginTop: 8,
+
+  // ── Toggle switch ────────────────────────────────────────────────
+  toggleTrack: (active) => ({
+    width: 36,
+    height: 20,
+    borderRadius: 10,
+    background: active ? '#7c3aed' : 'rgba(255,255,255,0.1)',
+    cursor: 'pointer',
+    position: 'relative',
+    transition: 'background 0.2s',
+    flexShrink: 0,
+  }),
+  toggleKnob: (active) => ({
+    width: 16,
+    height: 16,
+    borderRadius: '50%',
+    background: '#fff',
+    position: 'absolute',
+    top: 2,
+    left: active ? 18 : 2,
+    transition: 'left 0.2s',
+  }),
+
+  // ── Footer ───────────────────────────────────────────────────────
+  footer: {
+    textAlign: 'center',
+    marginTop: 24,
+    fontSize: 12,
+    color: '#4b5563',
+    lineHeight: 1.6,
   },
 };
 
-// ─── Token Dropdown Component ───
+// ─── Token Dropdown Component ───────────────────────────────────────
 function TokenDropdown({ tokens, selected, onSelect, exclude }) {
   const [open, setOpen] = useState(false);
+  const ref = React.useRef(null);
+
   const filtered = tokens.filter(t => t.symbol !== exclude);
 
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
   return (
-    <div style={{ position: 'relative' }}>
+    <div ref={ref} style={{ position: 'relative' }}>
       <div
-        style={styles.tokenSelect}
+        style={S.tokenSelect}
         onClick={() => setOpen(!open)}
       >
         <span>{selected.icon}</span>
@@ -280,11 +397,11 @@ function TokenDropdown({ tokens, selected, onSelect, exclude }) {
         <span style={{ fontSize: 10, opacity: 0.6 }}>▼</span>
       </div>
       {open && (
-        <div style={styles.dropdown}>
+        <div style={S.dropdown} className="animate-in">
           {filtered.map(token => (
             <div
               key={token.symbol}
-              style={styles.dropdownItem}
+              style={S.dropdownItem}
               onClick={() => { onSelect(token); setOpen(false); }}
               onMouseOver={e => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
               onMouseOut={e => e.currentTarget.style.background = 'transparent'}
@@ -305,7 +422,7 @@ function TokenDropdown({ tokens, selected, onSelect, exclude }) {
   );
 }
 
-// ─── Mini Sparkline ───
+// ─── Mini Sparkline ─────────────────────────────────────────────────
 function MiniSparkline({ data, color = '#a78bfa', height = 30 }) {
   if (!data || data.length < 2) return null;
   const min = Math.min(...data);
@@ -332,22 +449,106 @@ function MiniSparkline({ data, color = '#a78bfa', height = 30 }) {
   );
 }
 
-// ─── Main App ───
+// ─── Price Banner ───────────────────────────────────────────────────
+function PriceBanner({ loading, error, lastUpdated, onRefresh }) {
+  const isLive = !loading && !error && lastUpdated;
+  const timeAgo = lastUpdated
+    ? Math.round((Date.now() - lastUpdated.getTime()) / 1000)
+    : null;
+
+  return (
+    <div
+      style={{
+        ...S.priceBanner,
+        ...(isLive ? {} : S.priceBannerOffline),
+      }}
+    >
+      {loading ? (
+        <>
+          <span className="spinner" />
+          Fetching live prices from CoinGecko…
+        </>
+      ) : error ? (
+        <>
+          ⚠️ CoinGecko unavailable — using fallback prices
+          <button onClick={onRefresh} style={S.retryBtn}>↻</button>
+        </>
+      ) : (
+        <>
+          <span style={S.liveDot} />
+          Live prices · updated {timeAgo !== null ? `${timeAgo}s ago` : 'just now'}
+          <button
+            onClick={onRefresh}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontSize: 14,
+              padding: 0,
+              marginLeft: 4,
+            }}
+            title="Refresh now"
+          >
+            ↻
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ─── Main App ───────────────────────────────────────────────────────
 export default function App() {
   const tokens = getTokens();
   const feeTiers = getFeeTiers();
 
-  const [tokenIn, setTokenIn] = useState(tokens[0]); // ETH
-  const [tokenOut, setTokenOut] = useState(tokens[1]); // USDC
-  const [amountIn, setAmountIn] = useState('1');
-  const [slippage, setSlippage] = useState(0.5);
-  const [selectedFee, setSelectedFee] = useState(0.003);
-  const [useMultiHop, setUseMultiHop] = useState(false);
-  const [intermediate, setIntermediate] = useState(tokens[4]); // UNI
-  const [result, setResult] = useState(null);
-  const [priceData, setPriceData] = useState([]);
+  // Wallet
+  const wallet = useWallet();
 
-  // Calculate swap
+  // Live prices
+  const { prices, loading: pricesLoading, error: pricesError, lastUpdated, refresh: refreshPrices } = usePrices();
+
+  // Token state
+  const [tokenIn, setTokenIn]               = useState(tokens[0]); // ETH
+  const [tokenOut, setTokenOut]              = useState(tokens[1]); // USDC
+  const [amountIn, setAmountIn]              = useState('1');
+  const [slippage, setSlippage]              = useState(0.5);
+  const [selectedFee, setSelectedFee]        = useState(0.003);
+  const [useMultiHop, setUseMultiHop]        = useState(false);
+  const [intermediate, setIntermediate]      = useState(tokens[4]); // UNI
+  const [result, setResult]                  = useState(null);
+  const [priceData, setPriceData]            = useState([]);
+  const [inputFocused, setInputFocused]      = useState(false);
+
+  // ── Apply live prices to AMM engine ──────────────────────────────
+  useEffect(() => {
+    if (prices) {
+      updatePrices(prices);
+    }
+  }, [prices]);
+
+  // ── Recalculate tokens list when prices change ───────────────────
+  const liveTokens = useMemo(() => {
+    return getTokens(); // re-read after price update
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prices]);
+
+  // ── Sync selected tokens with refreshed data ─────────────────────
+  useEffect(() => {
+    const fresh = getTokens();
+    const freshIn = fresh.find(t => t.symbol === tokenIn.symbol) || fresh[0];
+    const freshOut = fresh.find(t => t.symbol === tokenOut.symbol) || fresh[1];
+    if (freshIn.price !== tokenIn.price || freshIn.reserve !== tokenIn.reserve) {
+      setTokenIn(freshIn);
+    }
+    if (freshOut.price !== tokenOut.price || freshOut.reserve !== tokenOut.reserve) {
+      setTokenOut(freshOut);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveTokens]);
+
+  // ── Calculate swap ───────────────────────────────────────────────
   useEffect(() => {
     const amt = parseFloat(amountIn);
     if (!amt || amt <= 0) {
@@ -357,7 +558,9 @@ export default function App() {
 
     let swapResult;
     if (useMultiHop) {
-      swapResult = calculateMultiHopSwap(tokenIn.symbol, tokenOut.symbol, amt, intermediate.symbol, selectedFee);
+      swapResult = calculateMultiHopSwap(
+        tokenIn.symbol, tokenOut.symbol, amt, intermediate.symbol, selectedFee
+      );
     } else {
       swapResult = calculateSwap(tokenIn.symbol, tokenOut.symbol, amt, selectedFee);
     }
@@ -380,26 +583,43 @@ export default function App() {
   const impact = result ? getPriceImpactLevel(result.priceImpact) : null;
   const minReceived = result ? result.amountOut * (1 - slippage / 100) : 0;
 
+  const canSwap = wallet.account && result && result.priceImpact < 50;
+
   return (
-    <div style={styles.app}>
-      {/* Header */}
-      <div style={styles.header}>
-        <div style={styles.logo}>🔄</div>
-        <div style={styles.title}>DEX Swap Calculator</div>
-        <div style={styles.subtitle}>Uniswap V2 AMM Simulation • x × y = k</div>
+    <div style={S.app}>
+      {/* ── Header ───────────────────────────────────────────────── */}
+      <div style={S.header}>
+        <div>
+          <div style={S.brand}>
+            <span style={S.logo}>🔄</span>
+            <div>
+              <div style={S.title}>DEX Swap Calculator</div>
+              <div style={S.subtitle}>Uniswap V2 AMM · x × y = k</div>
+            </div>
+          </div>
+        </div>
+        <WalletButton {...wallet} />
       </div>
 
-      {/* Main Swap Card */}
-      <div style={styles.card}>
+      {/* ── Price Status ─────────────────────────────────────────── */}
+      <PriceBanner
+        loading={pricesLoading}
+        error={pricesError}
+        lastUpdated={lastUpdated}
+        onRefresh={refreshPrices}
+      />
+
+      {/* ── Main Swap Card ───────────────────────────────────────── */}
+      <div style={S.card}>
         {/* Fee Tier */}
-        <div style={styles.inputLabel}>Fee Tier</div>
-        <div style={styles.feeTierSelect}>
+        <div style={S.inputLabel}>Fee Tier</div>
+        <div style={S.feeTierSelect}>
           {feeTiers.map(ft => (
             <button
               key={ft.value}
               style={{
-                ...styles.feeTierBtn,
-                ...(selectedFee === ft.value ? styles.feeTierBtnActive : {}),
+                ...S.feeTierBtn,
+                ...(selectedFee === ft.value ? S.feeTierBtnActive : {}),
               }}
               onClick={() => setSelectedFee(ft.value)}
             >
@@ -409,69 +629,76 @@ export default function App() {
         </div>
 
         {/* Token In */}
-        <div style={styles.inputGroup}>
-          <div style={styles.inputLabel}>You Pay</div>
-          <div style={styles.inputRow}>
+        <div style={{ ...S.inputGroup, ...(inputFocused ? S.inputGroupFocus : {}) }}>
+          <div style={S.inputLabel}>You Pay</div>
+          <div style={S.inputRow}>
             <input
-              style={styles.input}
+              style={S.input}
               type="text"
               value={amountIn}
               onChange={e => {
                 const v = e.target.value;
                 if (v === '' || /^\d*\.?\d*$/.test(v)) setAmountIn(v);
               }}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               placeholder="0.0"
             />
             <TokenDropdown
-              tokens={tokens}
+              tokens={liveTokens}
               selected={tokenIn}
               onSelect={setTokenIn}
               exclude={tokenOut.symbol}
             />
           </div>
-          <div style={styles.usdValue}>
+          <div style={S.usdValue}>
             ≈ ${result ? formatNumber(result.inputUSD) : '0.00'}
           </div>
         </div>
 
         {/* Swap Direction */}
-        <div style={styles.swapButton} onClick={handleSwapTokens}>
+        <div
+          style={S.swapButton}
+          onClick={handleSwapTokens}
+          onMouseOver={e => e.currentTarget.style.transform = 'rotate(180deg)'}
+          onMouseOut={e => e.currentTarget.style.transform = 'rotate(0deg)'}
+        >
           ⇅
         </div>
 
         {/* Token Out */}
-        <div style={styles.inputGroup}>
-          <div style={styles.inputLabel}>You Receive</div>
-          <div style={styles.inputRow}>
+        <div style={S.inputGroup}>
+          <div style={S.inputLabel}>You Receive</div>
+          <div style={S.inputRow}>
             <input
-              style={{ ...styles.input, color: '#a78bfa' }}
+              style={{ ...S.input, color: '#a78bfa' }}
               type="text"
               value={result ? result.amountOutFormatted : '0.0'}
               readOnly
               placeholder="0.0"
             />
             <TokenDropdown
-              tokens={tokens}
+              tokens={liveTokens}
               selected={tokenOut}
               onSelect={setTokenOut}
               exclude={tokenIn.symbol}
             />
           </div>
-          <div style={styles.usdValue}>
+          <div style={S.usdValue}>
             ≈ ${result ? formatNumber(result.outputUSD) : '0.00'}
           </div>
         </div>
 
         {/* Slippage */}
         <div style={{ marginTop: 16 }}>
-          <div style={styles.inputLabel}>Slippage Tolerance</div>
-          <div style={styles.settingsRow}>
+          <div style={S.inputLabel}>Slippage Tolerance</div>
+          <div style={S.settingsRow}>
             {[0.1, 0.5, 1.0].map(s => (
               <button
                 key={s}
                 style={{
-                  ...styles.slippageBtn,
-                  ...(slippage === s ? styles.slippageBtnActive : {}),
+                  ...S.slippageBtn,
+                  ...(slippage === s ? S.slippageBtnActive : {}),
                 }}
                 onClick={() => setSlippage(s)}
               >
@@ -485,17 +712,9 @@ export default function App() {
         <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
           <div
             onClick={() => setUseMultiHop(!useMultiHop)}
-            style={{
-              width: 36, height: 20, borderRadius: 10,
-              background: useMultiHop ? '#7c3aed' : 'rgba(255,255,255,0.1)',
-              cursor: 'pointer', position: 'relative', transition: 'background 0.2s',
-            }}
+            style={S.toggleTrack(useMultiHop)}
           >
-            <div style={{
-              width: 16, height: 16, borderRadius: '50%', background: '#fff',
-              position: 'absolute', top: 2, left: useMultiHop ? 18 : 2,
-              transition: 'left 0.2s',
-            }} />
+            <div style={S.toggleKnob(useMultiHop)} />
           </div>
           <span style={{ fontSize: 13, color: '#9ca3af' }}>Multi-hop route</span>
           {useMultiHop && (
@@ -503,11 +722,12 @@ export default function App() {
               style={{
                 background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.1)',
                 borderRadius: 6, color: '#e5e7eb', padding: '3px 8px', fontSize: 12,
+                fontFamily: "'Inter', sans-serif",
               }}
               value={intermediate.symbol}
-              onChange={e => setIntermediate(tokens.find(t => t.symbol === e.target.value))}
+              onChange={e => setIntermediate(liveTokens.find(t => t.symbol === e.target.value))}
             >
-              {tokens.filter(t => t.symbol !== tokenIn.symbol && t.symbol !== tokenOut.symbol).map(t => (
+              {liveTokens.filter(t => t.symbol !== tokenIn.symbol && t.symbol !== tokenOut.symbol).map(t => (
                 <option key={t.symbol} value={t.symbol}>{t.icon} {t.symbol}</option>
               ))}
             </select>
@@ -516,36 +736,50 @@ export default function App() {
 
         {/* Swap Button */}
         <button
-          style={styles.swapBtn}
-          onMouseOver={e => e.currentTarget.style.opacity = '0.9'}
-          onMouseOut={e => e.currentTarget.style.opacity = '1'}
+          style={{
+            ...S.swapBtn,
+            ...(!canSwap ? S.swapBtnDisabled : {}),
+          }}
+          onMouseOver={e => { if (canSwap) e.currentTarget.style.opacity = '0.9'; }}
+          onMouseOut={e => { e.currentTarget.style.opacity = '1'; }}
+          onClick={() => {
+            if (!wallet.account) {
+              wallet.connect();
+            }
+          }}
         >
-          {result ? `Swap ${tokenIn.symbol} → ${tokenOut.symbol}` : 'Enter an amount'}
+          {!wallet.account
+            ? '🦊 Connect Wallet to Swap'
+            : !result
+              ? 'Enter an amount'
+              : result.priceImpact >= 50
+                ? '⚠️ Price Impact Too High'
+                : `Swap ${tokenIn.symbol} → ${tokenOut.symbol}`}
         </button>
       </div>
 
-      {/* Swap Details */}
+      {/* ── Swap Details ─────────────────────────────────────────── */}
       {result && (
-        <div style={styles.card}>
+        <div style={S.card} className="animate-in">
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: '#e5e7eb' }}>
             📊 Swap Details
             {result.route && result.route.includes('→') && result.route.split('→').length > 2 && (
-              <span style={styles.routeTag}>{result.route}</span>
+              <span style={S.routeTag}>{result.route}</span>
             )}
           </div>
 
-          <div style={styles.detailsCard}>
-            <div style={styles.detailRow}>
-              <span style={styles.detailLabel}>💱 Rate</span>
-              <span style={styles.detailValue}>
+          <div style={S.detailsCard}>
+            <div style={S.detailRow}>
+              <span style={S.detailLabel}>💱 Rate</span>
+              <span style={S.detailValue}>
                 1 {tokenIn.symbol} = {formatNumber(result.effectiveRate, 4)} {tokenOut.symbol}
               </span>
             </div>
-            <div style={styles.detailRow}>
-              <span style={styles.detailLabel}>📉 Price Impact</span>
-              <span style={styles.detailValue}>
+            <div style={S.detailRow}>
+              <span style={S.detailLabel}>📉 Price Impact</span>
+              <span style={S.detailValue}>
                 <span style={{
-                  ...styles.impactBadge,
+                  ...S.impactBadge,
                   background: `${impact.color}20`,
                   color: impact.color,
                 }}>
@@ -553,55 +787,59 @@ export default function App() {
                 </span>
               </span>
             </div>
-            <div style={styles.detailRow}>
-              <span style={styles.detailLabel}>💰 LP Fee</span>
-              <span style={styles.detailValue}>
+            <div style={S.detailRow}>
+              <span style={S.detailLabel}>💰 LP Fee</span>
+              <span style={S.detailValue}>
                 {result.feeAmountFormatted} {tokenIn.symbol}
                 <span style={{ fontSize: 11, color: '#6b7280', marginLeft: 4 }}>
                   (${formatNumber(result.feeUSD)})
                 </span>
               </span>
             </div>
-            <div style={styles.detailRow}>
-              <span style={styles.detailLabel}>🔒 Min. Received</span>
-              <span style={styles.detailValue}>
+            <div style={S.detailRow}>
+              <span style={S.detailLabel}>🔒 Min. Received</span>
+              <span style={S.detailValue}>
                 {formatNumber(minReceived, 6)} {tokenOut.symbol}
               </span>
             </div>
-            <div style={styles.detailRow}>
-              <span style={styles.detailLabel}>🎯 Execution Price</span>
-              <span style={styles.detailValue}>
+            <div style={S.detailRow}>
+              <span style={S.detailLabel}>🎯 Execution Price</span>
+              <span style={S.detailValue}>
                 ${formatNumber(result.pricePerToken, 4)} / {tokenOut.symbol}
               </span>
             </div>
           </div>
 
           {/* Pool Info */}
-          <div style={styles.poolInfo}>
-            <div style={styles.poolCard}>
-              <div style={styles.poolLabel}>{tokenIn.symbol} Reserve</div>
-              <div style={styles.poolValue}>{formatNumber(tokenIn.reserve, 0)}</div>
+          <div style={S.poolInfo}>
+            <div style={S.poolCard}>
+              <div style={S.poolLabel}>{tokenIn.symbol} Reserve</div>
+              <div style={S.poolValue}>{formatNumber(tokenIn.reserve, 0)}</div>
             </div>
-            <div style={styles.poolCard}>
-              <div style={styles.poolLabel}>{tokenOut.symbol} Reserve</div>
-              <div style={styles.poolValue}>{formatNumber(tokenOut.reserve, 0)}</div>
+            <div style={S.poolCard}>
+              <div style={S.poolLabel}>{tokenOut.symbol} Reserve</div>
+              <div style={S.poolValue}>{formatNumber(tokenOut.reserve, 0)}</div>
             </div>
-            <div style={styles.poolCard}>
-              <div style={styles.poolLabel}>Pool k Value</div>
-              <div style={styles.poolValue}>{formatNumber(tokenIn.reserve * tokenOut.reserve, 0)}</div>
+            <div style={S.poolCard}>
+              <div style={S.poolLabel}>Pool k Value</div>
+              <div style={S.poolValue}>{formatNumber(tokenIn.reserve * tokenOut.reserve, 0)}</div>
             </div>
-            <div style={styles.poolCard}>
-              <div style={styles.poolLabel}>Price Chart</div>
+            <div style={S.poolCard}>
+              <div style={S.poolLabel}>Price Chart</div>
               <MiniSparkline data={priceData} color={impact.color} />
             </div>
           </div>
         </div>
       )}
 
-      {/* Footer */}
-      <div style={{ textAlign: 'center', marginTop: 24, fontSize: 12, color: '#4b5563' }}>
-        DEX Swap Calculator • Uniswap V2 AMM Simulation<br />
-        For educational purposes only • Not financial advice
+      {/* ── Footer ───────────────────────────────────────────────── */}
+      <div style={S.footer}>
+        DEX Swap Calculator · Uniswap V2 AMM Simulation<br />
+        {livePricesLoaded()
+          ? 'Prices from CoinGecko · '
+          : 'Fallback prices · '}
+        {wallet.account && `Connected: ${wallet.shortAddress} · `}
+        For educational purposes only · Not financial advice
       </div>
     </div>
   );
