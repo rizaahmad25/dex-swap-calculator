@@ -9,6 +9,10 @@ A decentralized exchange swap calculator that simulates Uniswap V2's Automated M
   <img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT License" />
 </p>
 
+## 🌐 Live Demo
+
+**🔗 [View Live →](https://rizaahmad25.github.io/dex-swap-calculator/)**
+
 ## ✨ Features
 
 ### Core AMM Engine
